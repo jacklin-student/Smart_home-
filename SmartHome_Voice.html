@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart Home Control</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#080c14;--surface:#0f1621;--card:#151e2d;--border:#1e2d44;
+    --accent:#3b82f6;--accent2:#06b6d4;--text:#e2eaf5;--muted:#4a5f7a;
+    --on-fan:#f59e0b;--on-light:#fbbf24;--off:#1e2d44;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;min-height:100vh;padding:24px 20px}
+  .wrap{max-width:480px;margin:0 auto}
+
+  /* IP CONFIG BAR */
+  .config-bar{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:20px;display:flex;gap:10px;align-items:center}
+  .config-bar input{flex:1;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 12px;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;outline:none}
+  .config-bar input:focus{border-color:var(--accent)}
+  .config-bar button{padding:8px 14px;background:var(--accent);border:none;border-radius:8px;color:#fff;font-family:'Syne',sans-serif;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap}
+  .config-bar label{font-size:11px;font-family:'DM Mono',monospace;color:var(--muted);white-space:nowrap}
+
+  /* HEADER */
+  .header{text-align:center;margin-bottom:28px}
+  .logo-ring{width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#1d4ed8,#0891b2);display:flex;align-items:center;justify-content:center;margin:0 auto 14px;font-size:26px;box-shadow:0 0 40px rgba(59,130,246,0.3)}
+  h1{font-size:28px;font-weight:800;background:linear-gradient(135deg,#93c5fd,#67e8f9);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+  .sub{color:var(--muted);font-size:12px;font-family:'DM Mono',monospace;margin-top:4px}
+
+  /* STATUS */
+  .conn-status{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-family:'DM Mono',monospace;margin-top:8px}
+  .dot{width:7px;height:7px;border-radius:50%;background:#374151}
+  .dot.ok{background:#22c55e;box-shadow:0 0 8px #22c55e}
+  .dot.err{background:#ef4444;box-shadow:0 0 8px #ef4444}
+  .dot.loading{background:#f59e0b;animation:blink 1s infinite}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+
+  /* VOICE PANEL */
+  .ai-panel{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:20px;margin-bottom:20px}
+  .ai-label{font-size:11px;font-family:'DM Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:12px}
+  .voice-row{display:flex;gap:12px;align-items:center}
+  .mic-btn{width:64px;height:64px;border-radius:50%;border:none;background:linear-gradient(135deg,#1d4ed8,#0891b2);cursor:pointer;font-size:26px;flex-shrink:0;transition:all 0.2s;box-shadow:0 0 0 0 rgba(59,130,246,0.4)}
+  .mic-btn.active{animation:pulse 1.2s infinite;background:linear-gradient(135deg,#dc2626,#ea580c)}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(239,68,68,0.6)}70%{box-shadow:0 0 0 18px rgba(239,68,68,0)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0)}}
+  .transcript-box{flex:1;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px 16px;min-height:64px;font-size:14px;color:var(--text);font-family:'DM Mono',monospace;display:flex;align-items:center}
+  .transcript-box.empty{color:var(--muted)}
+  .ai-response{margin-top:12px;padding:12px 16px;background:var(--card);border-radius:12px;border-left:3px solid var(--accent);font-size:13px;color:#93c5fd;font-family:'DM Mono',monospace;display:none;word-break:break-word}
+  .ai-response.show{display:block}
+  .ai-response.error{border-color:#ef4444;color:#fca5a5}
+
+  /* DEVICE GRID */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:20px;cursor:pointer;transition:all 0.25s;position:relative;overflow:hidden}
+  .card::before{content:'';position:absolute;inset:0;border-radius:18px;opacity:0;transition:opacity 0.3s}
+  .card.fan-on{border-color:#f59e0b44;box-shadow:0 0 30px rgba(245,158,11,0.12)}
+  .card.fan-on::before{background:radial-gradient(circle at 30% 30%,rgba(245,158,11,0.08),transparent 70%);opacity:1}
+  .card.light-on{border-color:#fbbf2444;box-shadow:0 0 30px rgba(251,191,36,0.15)}
+  .card.light-on::before{background:radial-gradient(circle at 70% 20%,rgba(251,191,36,0.12),transparent 70%);opacity:1}
+  .card-icon{font-size:32px;margin-bottom:12px;display:block;transition:transform 0.3s;position:relative;z-index:1}
+  .card.fan-on .card-icon{animation:spin 3s linear infinite}
+  @keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+  .card.light-on .card-icon{filter:drop-shadow(0 0 8px rgba(251,191,36,0.8))}
+  .card-name{font-size:15px;font-weight:700;margin-bottom:4px;position:relative;z-index:1}
+  .card-status{font-size:11px;font-family:'DM Mono',monospace;color:var(--muted);margin-bottom:16px;position:relative;z-index:1}
+  .card.fan-on .card-status,.card.light-on .card-status{color:#fbbf24}
+  .toggle{width:48px;height:26px;background:var(--off);border-radius:13px;border:none;cursor:pointer;position:relative;transition:background 0.3s;z-index:1}
+  .toggle::after{content:'';position:absolute;width:20px;height:20px;background:#fff;border-radius:50%;top:3px;left:3px;transition:left 0.25s;box-shadow:0 1px 4px rgba(0,0,0,0.4)}
+  .toggle.fan-active{background:#f59e0b}.toggle.fan-active::after{left:25px}
+  .toggle.light-active{background:#fbbf24}.toggle.light-active::after{left:25px}
+
+  /* BUTTONS */
+  .bottom-row{display:flex;gap:12px;margin-bottom:20px}
+  .btn-all{flex:1;padding:14px;border:1px solid var(--border);border-radius:14px;background:var(--card);color:var(--text);font-family:'Syne',sans-serif;font-weight:700;font-size:14px;cursor:pointer;transition:all 0.2s}
+  .btn-all:hover{background:var(--surface)}
+  .btn-on{border-color:#3b82f644;color:#60a5fa}
+  .btn-off{border-color:#ef444444;color:#f87171}
+
+  /* TIPS */
+  .voice-tips{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:20px}
+  .tips-title{font-size:11px;font-family:'DM Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:10px}
+  .tip{font-size:12px;color:#60a5fa;font-family:'DM Mono',monospace;padding:5px 0;border-bottom:1px solid var(--border)}
+  .tip:last-child{border-bottom:none}
+  .tip b{color:var(--text)}
+
+  /* BROWSER WARN */
+  .warn-box{background:#1c1008;border:1px solid #f59e0b44;border-radius:12px;padding:12px 16px;margin-bottom:16px;font-size:12px;font-family:'DM Mono',monospace;color:#fbbf24;display:none}
+  .warn-box.show{display:block}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- IP Config -->
+  <div class="config-bar">
+    <label>ESP IP:</label>
+    <input type="text" id="espIP" placeholder="192.168.1.x" value="">
+    <button onclick="saveIP()">Connect</button>
+  </div>
+
+  <!-- Header -->
+  <div class="header">
+    <div class="logo-ring">&#127968;</div>
+    <h1>Smart Home</h1>
+    <p class="sub">ESP8266 &middot; Voice Control</p>
+    <div class="conn-status">
+      <div class="dot" id="connDot"></div>
+      <span id="connText" style="color:var(--muted)">Not connected</span>
+    </div>
+  </div>
+
+  <!-- Browser warning -->
+  <div class="warn-box" id="warnBox">
+    ⚠️ Voice not supported in this browser. Please open this file in <b>Chrome</b> on Android or PC.
+  </div>
+
+  <!-- Voice Panel -->
+  <div class="ai-panel">
+    <div class="ai-label">&#127908; Voice Assistant</div>
+    <div class="voice-row">
+      <button class="mic-btn" id="micBtn" onclick="toggleVoice()">&#127908;</button>
+      <div class="transcript-box empty" id="transcript">Enter ESP IP above, then tap mic and speak...</div>
+    </div>
+    <div class="ai-response" id="aiResp"></div>
+  </div>
+
+  <!-- Devices -->
+  <div class="grid">
+    <div class="card" id="c-fan1" onclick="toggle('fan1')">
+      <span class="card-icon">&#127744;</span>
+      <div class="card-name">Fan 1</div>
+      <div class="card-status" id="s-fan1">OFF</div>
+      <button class="toggle" id="b-fan1" onclick="event.stopPropagation();toggle('fan1')"></button>
+    </div>
+    <div class="card" id="c-fan2" onclick="toggle('fan2')">
+      <span class="card-icon">&#127744;</span>
+      <div class="card-name">Fan 2</div>
+      <div class="card-status" id="s-fan2">OFF</div>
+      <button class="toggle" id="b-fan2" onclick="event.stopPropagation();toggle('fan2')"></button>
+    </div>
+    <div class="card" id="c-light1" onclick="toggle('light1')">
+      <span class="card-icon">&#128161;</span>
+      <div class="card-name">Light 1</div>
+      <div class="card-status" id="s-light1">OFF</div>
+      <button class="toggle" id="b-light1" onclick="event.stopPropagation();toggle('light1')"></button>
+    </div>
+    <div class="card" id="c-light2" onclick="toggle('light2')">
+      <span class="card-icon">&#128161;</span>
+      <div class="card-name">Light 2</div>
+      <div class="card-status" id="s-light2">OFF</div>
+      <button class="toggle" id="b-light2" onclick="event.stopPropagation();toggle('light2')"></button>
+    </div>
+  </div>
+
+  <div class="bottom-row">
+    <button class="btn-all btn-on" onclick="sendCmd('allon')">&#9889; ALL ON</button>
+    <button class="btn-all btn-off" onclick="sendCmd('alloff')">&#127769; ALL OFF</button>
+  </div>
+
+  <!-- Tips -->
+  <div class="voice-tips">
+    <div class="tips-title">Voice Commands</div>
+    <div class="tip"><b>"Turn on fan 1"</b> → Fan 1 ON</div>
+    <div class="tip"><b>"Turn off all lights"</b> → Both lights OFF</div>
+    <div class="tip"><b>"Turn on everything"</b> → All ON</div>
+    <div class="tip"><b>"Switch off fan 2"</b> → Fan 2 OFF</div>
+    <div class="tip"><b>"Turn off all"</b> → All OFF</div>
+    <div class="tip"><b>"Turn on all fans"</b> → Fan 1 & Fan 2 ON</div>
+  </div>
+
+</div>
+
+<script>
+// ── STATE ──────────────────────────────────────────────
+var espIP = localStorage.getItem('espIP') || '';
+var state = {fan1:false,fan2:false,light1:false,light2:false};
+var recog = null, listening = false;
+
+// ── INIT ───────────────────────────────────────────────
+window.onload = function(){
+  if(espIP){
+    document.getElementById('espIP').value = espIP;
+    fetchStatus();
+  }
+  // Check browser voice support
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR) document.getElementById('warnBox').classList.add('show');
+};
+
+// ── IP CONFIG ──────────────────────────────────────────
+function saveIP(){
+  var val = document.getElementById('espIP').value.trim();
+  if(!val){ showResp('Please enter the ESP8266 IP address', true); return; }
+  // strip http:// if pasted
+  val = val.replace(/^https?:\/\//,'').replace(/\/$/,'');
+  espIP = val;
+  localStorage.setItem('espIP', espIP);
+  showResp('Connecting to http://' + espIP + '...');
+  fetchStatus();
+}
+
+function baseURL(){ return 'http://' + espIP; }
+
+// ── CONNECTION STATUS ──────────────────────────────────
+function setConnected(ok){
+  var dot  = document.getElementById('connDot');
+  var text = document.getElementById('connText');
+  if(ok === null){ dot.className='dot loading'; text.textContent='Connecting...'; text.style.color='#f59e0b'; }
+  else if(ok)    { dot.className='dot ok';      text.textContent='Connected · '+espIP; text.style.color='#22c55e'; }
+  else           { dot.className='dot err';     text.textContent='Cannot reach '+espIP; text.style.color='#ef4444'; }
+}
+
+// ── FETCH STATUS ───────────────────────────────────────
+function fetchStatus(){
+  if(!espIP){ return; }
+  setConnected(null);
+  fetch(baseURL()+'/status', {mode:'cors'})
+    .then(function(r){ return r.json(); })
+    .then(function(d){ setConnected(true); updateUI(d); })
+    .catch(function(){ setConnected(false); });
+}
+
+// ── UPDATE UI ──────────────────────────────────────────
+function updateUI(d){
+  Object.keys(d).forEach(function(k){ state[k]=d[k]; });
+  ['fan1','fan2','light1','light2'].forEach(function(k){
+    var on=d[k], isFan=k.indexOf('fan')===0;
+    document.getElementById('s-'+k).textContent = on ? 'ON' : 'OFF';
+    document.getElementById('c-'+k).className   = 'card ' + (on ? (isFan?'fan-on':'light-on') : '');
+    document.getElementById('b-'+k).className   = 'toggle '+ (on ? (isFan?'fan-active':'light-active') : '');
+  });
+}
+
+// ── TOGGLE ─────────────────────────────────────────────
+var endpointMap = {fan1:['f1on','f1off'],fan2:['f2on','f2off'],light1:['l1on','l1off'],light2:['l2on','l2off']};
+
+function toggle(dev){
+  if(!espIP){ showResp('Set the ESP IP address first!', true); return; }
+  var on = state[dev];
+  sendCmd(endpointMap[dev][on?1:0]);
+}
+
+function sendCmd(cmd){
+  if(!espIP){ showResp('Set the ESP IP address first!', true); return; }
+  fetch(baseURL()+'/'+cmd, {mode:'cors'})
+    .then(function(){ setTimeout(fetchStatus, 300); })
+    .catch(function(){ setConnected(false); showResp('Cannot reach ESP8266. Check IP & WiFi.', true); });
+}
+
+// ── VOICE ──────────────────────────────────────────────
+function toggleVoice(){
+  if(!espIP){ showResp('Set the ESP IP address first!', true); return; }
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){ showResp('Use Chrome on Android or PC for voice control.', true); return; }
+
+  if(listening){ if(recog) recog.stop(); return; }
+
+  recog = new SR();
+  recog.lang = 'en-US';
+  recog.interimResults = true;
+  recog.maxAlternatives = 1;
+
+  recog.onstart = function(){
+    listening = true;
+    document.getElementById('micBtn').classList.add('active');
+    var t = document.getElementById('transcript');
+    t.textContent = 'Listening...'; t.classList.remove('empty');
+  };
+
+  recog.onresult = function(e){
+    var txt = '';
+    for(var i=0;i<e.results.length;i++) txt += e.results[i][0].transcript;
+    document.getElementById('transcript').textContent = txt;
+    if(e.results[e.results.length-1].isFinal) processCommand(txt);
+  };
+
+  recog.onend = function(){
+    listening = false;
+    document.getElementById('micBtn').classList.remove('active');
+  };
+
+  recog.onerror = function(e){
+    listening = false;
+    document.getElementById('micBtn').classList.remove('active');
+    var msg = {
+      'not-allowed': 'Microphone permission denied. Allow mic access in browser settings.',
+      'no-speech'  : 'No speech detected. Try again.',
+      'network'    : 'Network error during speech recognition.'
+    }[e.error] || ('Mic error: ' + e.error);
+    showResp(msg, true);
+  };
+
+  recog.start();
+}
+
+// ── COMMAND PROCESSING ─────────────────────────────────
+function processCommand(text){
+  var t = text.toLowerCase().trim();
+  showResp('Heard: "' + text + '"');
+
+  // Determine intent
+  var isOn  = /\b(on|start|open|enable|activate|switch on|turn on)\b/.test(t);
+  var isOff = /\b(off|stop|close|disable|deactivate|switch off|turn off|shut)\b/.test(t);
+
+  if(!isOn && !isOff){
+    showResp('Not sure. Try: "Turn on fan 1" or "Turn off all lights"', true); return;
+  }
+
+  // Resolve scope
+  var isAll    = /\b(all|everything|every)\b/.test(t);
+  var hasFan   = /\bfan(s)?\b/.test(t);
+  var hasLight = /\b(light|lamp|bulb)(s)?\b/.test(t);
+  var hasFan1  = /\bfan\s*(1|one)\b/.test(t);
+  var hasFan2  = /\bfan\s*(2|two)\b/.test(t);
+  var hasL1    = /\b(light|lamp)\s*(1|one)\b/.test(t);
+  var hasL2    = /\b(light|lamp)\s*(2|two)\b/.test(t);
+
+  var actions = [];
+  var val = isOn; // true = ON
+
+  if(isAll){
+    actions.push(val ? 'allon' : 'alloff');
+  } else {
+    // Specific numbered devices
+    if(hasFan1) actions.push(val ? 'f1on' : 'f1off');
+    if(hasFan2) actions.push(val ? 'f2on' : 'f2off');
+    if(hasL1)   actions.push(val ? 'l1on' : 'l1off');
+    if(hasL2)   actions.push(val ? 'l2on' : 'l2off');
+
+    // Generic "all fans" / "all lights"
+    if(hasFan && !hasFan1 && !hasFan2){
+      actions.push(val?'f1on':'f1off'); actions.push(val?'f2on':'f2off');
+    }
+    if(hasLight && !hasL1 && !hasL2){
+      actions.push(val?'l1on':'l1off'); actions.push(val?'l2on':'l2off');
+    }
+  }
+
+  if(actions.length === 0){
+    showResp('Could not identify device. Say: "fan 1", "light 2", "all fans", "everything"...', true); return;
+  }
+
+  var labels = {
+    f1on:'Fan 1 ON', f1off:'Fan 1 OFF', f2on:'Fan 2 ON', f2off:'Fan 2 OFF',
+    l1on:'Light 1 ON', l1off:'Light 1 OFF', l2on:'Light 2 ON', l2off:'Light 2 OFF',
+    allon:'ALL ON', alloff:'ALL OFF'
+  };
+
+  // Remove duplicates
+  actions = actions.filter(function(v,i,a){ return a.indexOf(v)===i; });
+
+  Promise.all(actions.map(function(a){ return fetch(baseURL()+'/'+a, {mode:'cors'}); }))
+    .then(function(){
+      setTimeout(fetchStatus, 300);
+      showResp('✓ Done! ' + actions.map(function(a){ return labels[a]||a; }).join(', '));
+    })
+    .catch(function(){
+      setConnected(false);
+      showResp('Command failed — check ESP connection.', true);
+    });
+}
+
+// ── SHOW RESPONSE ──────────────────────────────────────
+function showResp(msg, isErr){
+  var el = document.getElementById('aiResp');
+  el.textContent = msg;
+  el.className = 'ai-response show' + (isErr ? ' error' : '');
+  clearTimeout(window._respTimer);
+  window._respTimer = setTimeout(function(){ el.classList.remove('show'); }, 6000);
+}
+
+// Auto-refresh every 4s
+setInterval(function(){ if(espIP) fetchStatus(); }, 4000);
+</script>
+</body>
+</html>
